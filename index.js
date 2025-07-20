@@ -1,7 +1,7 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
-const { MongoClient, ServerApiVersion } = require('mongodb');
+const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 
 
 const app = express();
@@ -47,6 +47,44 @@ async function run() {
       res.send(medicines);
     });
 
+    // GET a single medicine
+    app.get('/medicines/:id', async (req, res) => {
+      const id = req.params.id;
+      const result = await medicineCollection.findOne({ _id: new ObjectId(id) });
+      //const medicines = await cursor.toArray();
+      res.send(result);
+    });
+
+                          
+    // GET category-wise count of medicines with one image per category
+    app.get('/category-stats', async (req, res) => {
+      try {
+        const result = await medicineCollection.aggregate([
+          {
+            $group: {
+              _id: "$category",
+              count: { $sum: 1 },
+              image: { $first: "$image" } // gets the first image from this category
+            }
+          },
+          {
+            $project: {
+              _id: 0,
+              category: "$_id",
+              count: 1,
+              image: 1
+            }
+          }
+        ]).toArray();
+
+        res.send(result);
+      } catch (error) {
+        console.error("Aggregation error:", error);
+        res.status(500).send({ error: "Internal Server Error" });
+      }
+    });
+
+
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
     console.log("Pinged your deployment. You successfully connected to MongoDB!");
@@ -59,10 +97,10 @@ run().catch(console.dir);
 
 // Test GET endpoint
 app.get('/', (req, res) => {
-    res.send('📦 Medicine server is running');
+  res.send('📦 Medicine server is running');
 });
 
 // Start server
 app.listen(PORT, () => {
-    console.log(`🚀 Server is listening on port ${PORT}`);
+  console.log(`🚀 Server is listening on port ${PORT}`);
 });
