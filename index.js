@@ -55,7 +55,7 @@ async function run() {
       res.send(result);
     });
 
-                          
+
     // GET category-wise count of medicines with one image per category
     app.get('/category-stats', async (req, res) => {
       try {
@@ -80,6 +80,17 @@ async function run() {
         res.send(result);
       } catch (error) {
         console.error("Aggregation error:", error);
+        res.status(500).send({ error: "Internal Server Error" });
+      }
+    });
+
+    // GET discounted products
+    app.get('/discounted-medicines', async (req, res) => {
+      try {
+        const discounted = await medicineCollection.find({ discount: { $gt: 0 } }).toArray();
+        res.send(discounted);
+      } catch (error) {
+        console.error("Error fetching discounted medicines:", error);
         res.status(500).send({ error: "Internal Server Error" });
       }
     });
