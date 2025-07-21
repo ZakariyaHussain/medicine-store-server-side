@@ -32,6 +32,7 @@ async function run() {
     //database connect
     const db = client.db('medicine-store');
     const medicineCollection = db.collection('medicines');
+    const feedbackCollection = db.collection('feedback');
 
     // POST medicine
     app.post('/medicines', async (req, res) => {
@@ -84,7 +85,7 @@ async function run() {
       }
     });
 
-    // GET discounted products
+    // GET discounted medicines
     app.get('/discounted-medicines', async (req, res) => {
       try {
         const discounted = await medicineCollection.find({ discount: { $gt: 0 } }).toArray();
@@ -94,6 +95,26 @@ async function run() {
         res.status(500).send({ error: "Internal Server Error" });
       }
     });
+
+    //Get Recommended medicines
+    app.get('/recommended-medicines', async (req, res) => {
+      const result = await medicineCollection.find().sort({ views: -1 }).limit(6).toArray();
+      res.send(result);
+    });
+
+    // POST feedback
+    app.post('/feedback', async (req, res) => {
+      const feedback = req.body;
+      const result = await feedbackCollection.insertOne(feedback);
+      res.send(result);
+    });
+
+    // GET feedback
+    app.get('/feedback', async (req, res) => {
+      const feedbacks = await feedbackCollection.find().sort({ date: -1 }).limit(6).toArray();
+      res.send(feedbacks);
+    });
+
 
 
     // Send a ping to confirm a successful connection
