@@ -6,6 +6,8 @@ const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+//payment
+const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 
 //middleware
 app.use(cors());               // allow cross‑origin requests
@@ -113,6 +115,24 @@ async function run() {
     app.get('/feedback', async (req, res) => {
       const feedbacks = await feedbackCollection.find().sort({ date: -1 }).limit(6).toArray();
       res.send(feedbacks);
+    });
+
+    //strip payment
+
+    app.post('/create-payment-intent', async (req, res) => {
+      const { amount } = req.body;
+
+      try {
+        const paymentIntent = await stripe.paymentIntents.create({
+          amount: amount * 100, // amount in cents
+          currency: 'usd',
+          payment_method_types: ['card'],
+        });
+
+        res.send({ clientSecret: paymentIntent.client_secret });
+      } catch (error) {
+        res.status(500).send({ error: error.message });
+      }
     });
 
 
