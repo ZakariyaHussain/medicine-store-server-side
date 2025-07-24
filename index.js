@@ -2,22 +2,16 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
-
+const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-//payment
-const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 
-//middleware
-app.use(cors());               // allow cross‑origin requests
-app.use(express.json());       // parse JSON payloads
+app.use(cors());
+app.use(express.json());
 
-
-//uri
 const uri = `mongodb+srv://${process.env.MEDICINE_USER}:${process.env.MEDICINE_PASSWORD}@cluster0.pcc1stx.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
 
-// Create a MongoClient with a MongoClientOptions object to set the Stable API version
 const client = new MongoClient(uri, {
   serverApi: {
     version: ServerApiVersion.v1,
@@ -28,38 +22,70 @@ const client = new MongoClient(uri, {
 
 async function run() {
   try {
-    // Connect the client to the server	(optional starting in v4.7)
     await client.connect();
-
-    //database connect
     const db = client.db('medicine-store');
+
     const medicineCollection = db.collection('medicines');
     const feedbackCollection = db.collection('feedback');
+    const usersCollection = db.collection('users');
+    const paymentsCollection = db.collection('payments'); // ✅ NEW
 
-    // POST medicine
+    // ===============================
+    // USERS API
+    // ===============================
+
+    app.post('/users', async (req, res) => {
+      const user = req.body;
+      if (!user?.email) return res.status(400).send({ error: "Email is required" });
+
+      const existingUser = await usersCollection.findOne({ email: user.email });
+      if (existingUser) {
+        return res.send({ success: false, message: 'User already exists' });
+      }
+
+      user.role = 'user'; // Default role
+      const result = await usersCollection.insertOne(user);
+      res.send({ success: true, insertedId: result.insertedId });
+    });
+
+    app.get('/users/:email', async (req, res) => {
+      const email = req.params.email;
+      const user = await usersCollection.findOne({ email });
+      res.send(user);
+    });
+
+    // ✅ Update user role (admin/seller/user)
+    app.patch('/users/role/:id', async (req, res) => {
+      const { id } = req.params;
+      const { role } = req.body;
+      const result = await usersCollection.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: { role } }
+      );
+      res.send(result);
+    });
+
+    // ===============================
+    // MEDICINE API
+    // ===============================
+
     app.post('/medicines', async (req, res) => {
       const medicine = req.body;
       const result = await medicineCollection.insertOne(medicine);
       res.send(result);
     });
 
-    // GET all medicines
     app.get('/medicines', async (req, res) => {
-      const cursor = medicineCollection.find();
-      const medicines = await cursor.toArray();
+      const medicines = await medicineCollection.find().toArray();
       res.send(medicines);
     });
 
-    // GET a single medicine
     app.get('/medicines/:id', async (req, res) => {
       const id = req.params.id;
       const result = await medicineCollection.findOne({ _id: new ObjectId(id) });
-      //const medicines = await cursor.toArray();
       res.send(result);
     });
 
-
-    // GET category-wise count of medicines with one image per category
     app.get('/category-stats', async (req, res) => {
       try {
         const result = await medicineCollection.aggregate([
@@ -67,7 +93,7 @@ async function run() {
             $group: {
               _id: "$category",
               count: { $sum: 1 },
-              image: { $first: "$image" } // gets the first image from this category
+              image: { $first: "$image" }
             }
           },
           {
@@ -77,9 +103,11 @@ async function run() {
               count: 1,
               image: 1
             }
+          },
+          {
+            $sort: { category: 1 }
           }
         ]).toArray();
-
         res.send(result);
       } catch (error) {
         console.error("Aggregation error:", error);
@@ -87,7 +115,6 @@ async function run() {
       }
     });
 
-    // GET discounted medicines
     app.get('/discounted-medicines', async (req, res) => {
       try {
         const discounted = await medicineCollection.find({ discount: { $gt: 0 } }).toArray();
@@ -98,61 +125,75 @@ async function run() {
       }
     });
 
-    //Get Recommended medicines
     app.get('/recommended-medicines', async (req, res) => {
       const result = await medicineCollection.find().sort({ views: -1 }).limit(6).toArray();
       res.send(result);
     });
 
-    // POST feedback
+    // ===============================
+    // FEEDBACK
+    // ===============================
+
     app.post('/feedback', async (req, res) => {
       const feedback = req.body;
       const result = await feedbackCollection.insertOne(feedback);
       res.send(result);
     });
 
-    // GET feedback
     app.get('/feedback', async (req, res) => {
       const feedbacks = await feedbackCollection.find().sort({ date: -1 }).limit(6).toArray();
       res.send(feedbacks);
     });
 
-    //strip payment
+    // ===============================
+    // PAYMENTS
+    // ===============================
 
     app.post('/create-payment-intent', async (req, res) => {
       const { amount } = req.body;
-
       try {
         const paymentIntent = await stripe.paymentIntents.create({
-          amount: amount * 100, // amount in cents
+          amount: amount * 100,
           currency: 'usd',
           payment_method_types: ['card'],
         });
-
         res.send({ clientSecret: paymentIntent.client_secret });
       } catch (error) {
         res.status(500).send({ error: error.message });
       }
     });
 
+    // ✅ Save payment info
+    app.post('/payments', async (req, res) => {
+      const payment = req.body;
+      const result = await paymentsCollection.insertOne(payment);
+      res.send(result);
+    });
 
+    // ✅ Get payment history for a user
+    app.get('/payments/:email', async (req, res) => {
+      const email = req.params.email;
+      const payments = await paymentsCollection.find({ email }).sort({ date: -1 }).toArray();
+      res.send(payments);
+    });
 
-    // Send a ping to confirm a successful connection
+    // ===============================
+    // CONNECT DB
+    // ===============================
+
     await client.db("admin").command({ ping: 1 });
-    console.log("Pinged your deployment. You successfully connected to MongoDB!");
+    console.log("Connected to MongoDB successfully!");
+
   } finally {
-    // Ensures that the client will close when you finish/error
-    //await client.close();
+    // Don't close connection during app run
   }
 }
 run().catch(console.dir);
 
-// Test GET endpoint
 app.get('/', (req, res) => {
-  res.send('📦 Medicine server is running');
+  res.send('Medicine server is running');
 });
 
-// Start server
 app.listen(PORT, () => {
-  console.log(`🚀 Server is listening on port ${PORT}`);
+  console.log(`Server is listening on port ${PORT}`);
 });
