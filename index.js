@@ -260,6 +260,17 @@ async function run() {
       res.send(result);
     });
 
+    // Get Recently Added Medicines (latest 8)
+    app.get('/medicines/recent', async (req, res) => {
+      const recent = await medicinesCollection
+        .find()
+        .sort({ createdAt: -1 })  // latest first
+        .limit(8)
+        .toArray();
+      res.send(recent);
+    });
+
+
     app.delete('/categories/:id', async (req, res) => {
       const result = await categoryCollection.deleteOne({ _id: new ObjectId(req.params.id) });
       res.send(result);
