@@ -109,30 +109,6 @@ async function run() {
       res.send(result);
     });
 
-    // Recently Added Medicines
-    // app.get('/medicines/recent', async (req, res) => {
-    //   const recent = await medicineCollection
-    //     .find({ createdAt: { $exists: true } })
-    //     .sort({ createdAt: -1 })
-    //     .limit(8)
-    //     .toArray();
-    //   res.send(recent);
-    // });
-
-    app.get('/medicines/recent', async (req, res) => {
-      try {
-        const recent = await medicineCollection
-          .find({ createdAt: { $type: "date" } }) // ensure it's a Date type
-          .sort({ createdAt: -1 })
-          .limit(8)
-          .toArray();
-        res.send(recent);
-      } catch (error) {
-        console.error('Error fetching recent medicines:', error);
-        res.status(500).send({ error: 'Failed to fetch recent medicines' });
-      }
-    });
-
 
     // ===== FEEDBACK =====
     app.post('/feedback', async (req, res) => {
