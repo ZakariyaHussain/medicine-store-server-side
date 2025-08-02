@@ -1,4 +1,3 @@
-// server.js
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
@@ -31,7 +30,6 @@ async function run() {
     const categoryCollection = db.collection('categories');
 
     // ===== USERS =====
-
     app.post('/users', async (req, res) => {
       const user = req.body;
       if (!user?.email) return res.status(400).send({ error: "Email is required" });
@@ -47,6 +45,17 @@ async function run() {
       res.send(user);
     });
 
+    app.get('/users', async (req, res) => {
+      try {
+        const users = await usersCollection.find().toArray();
+        res.send(users);
+      } catch (error) {
+        console.error('Failed to fetch users:', error);
+        res.status(500).send({ error: 'Failed to fetch users' });
+      }
+    });
+
+
     app.patch('/users/role/:id', async (req, res) => {
       const result = await usersCollection.updateOne(
         { _id: new ObjectId(req.params.id) },
@@ -61,9 +70,10 @@ async function run() {
     });
 
     // ===== MEDICINES =====
-
     app.post('/medicines', async (req, res) => {
-      const result = await medicineCollection.insertOne(req.body);
+      const medicine = req.body;
+      medicine.createdAt = new Date(); // ensure createdAt is saved
+      const result = await medicineCollection.insertOne(medicine);
       res.send(result);
     });
 
@@ -99,8 +109,32 @@ async function run() {
       res.send(result);
     });
 
-    // ===== FEEDBACK =====
+    // Recently Added Medicines
+    // app.get('/medicines/recent', async (req, res) => {
+    //   const recent = await medicineCollection
+    //     .find({ createdAt: { $exists: true } })
+    //     .sort({ createdAt: -1 })
+    //     .limit(8)
+    //     .toArray();
+    //   res.send(recent);
+    // });
 
+    app.get('/medicines/recent', async (req, res) => {
+      try {
+        const recent = await medicineCollection
+          .find({ createdAt: { $type: "date" } }) // ensure it's a Date type
+          .sort({ createdAt: -1 })
+          .limit(8)
+          .toArray();
+        res.send(recent);
+      } catch (error) {
+        console.error('Error fetching recent medicines:', error);
+        res.status(500).send({ error: 'Failed to fetch recent medicines' });
+      }
+    });
+
+
+    // ===== FEEDBACK =====
     app.post('/feedback', async (req, res) => {
       const result = await feedbackCollection.insertOne(req.body);
       res.send(result);
@@ -112,7 +146,6 @@ async function run() {
     });
 
     // ===== PAYMENTS =====
-
     app.post('/create-payment-intent', async (req, res) => {
       try {
         const { amount } = req.body;
@@ -134,17 +167,14 @@ async function run() {
       res.send(result);
     });
 
-    //get all payments (for admin dashboard)
     app.get('/payments', async (req, res) => {
       const payments = await paymentsCollection.find().toArray();
       res.send(payments);
     });
 
-    //mark payment as paid
     app.patch('/payments/approve/:id', async (req, res) => {
-      const id = req.params.id;
       const result = await paymentsCollection.updateOne(
-        { _id: new ObjectId(id) },
+        { _id: new ObjectId(req.params.id) },
         { $set: { status: 'paid' } }
       );
       res.send(result);
@@ -186,31 +216,12 @@ async function run() {
       res.send({ paidTotal, pendingTotal });
     });
 
-    // ADVERTISEMENTS
-
-    // app.get('/advertisements', async (req, res) => {
-    //   const matchStage = req.query.sellerEmail ? { sellerEmail: req.query.sellerEmail } : {};
-    //   const ads = await advertisementsCollection.aggregate([
-    //     { $match: matchStage },
-    //     {
-    //       $lookup: {
-    //         from: 'medicines',
-    //         localField: 'medicineId',
-    //         foreignField: '_id',
-    //         as: 'medicine'
-    //       }
-    //     },
-    //     { $unwind: '$medicine' }
-    //   ]).toArray();
-    //   res.send(ads);
-    // });
-
+    // ===== ADVERTISEMENTS =====
     app.get('/advertisements', async (req, res) => {
       const matchStage = req.query.sellerEmail ? { sellerEmail: req.query.sellerEmail } : {};
       const ads = await advertisementsCollection.find(matchStage).toArray();
       res.send(ads);
     });
-
 
     app.post('/advertisements', async (req, res) => {
       const ad = req.body;
@@ -241,7 +252,6 @@ async function run() {
     });
 
     // ===== CATEGORIES =====
-
     app.get('/categories', async (req, res) => {
       const result = await categoryCollection.find().toArray();
       res.send(result);
@@ -259,17 +269,6 @@ async function run() {
       );
       res.send(result);
     });
-
-    // Get Recently Added Medicines (latest 8)
-    app.get('/medicines/recent', async (req, res) => {
-      const recent = await medicinesCollection
-        .find()
-        .sort({ createdAt: -1 })  // latest first
-        .limit(8)
-        .toArray();
-      res.send(recent);
-    });
-
 
     app.delete('/categories/:id', async (req, res) => {
       const result = await categoryCollection.deleteOne({ _id: new ObjectId(req.params.id) });
