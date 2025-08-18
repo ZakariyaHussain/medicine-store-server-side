@@ -29,7 +29,7 @@ async function run() {
     const advertisementsCollection = db.collection('advertisements');
     const categoryCollection = db.collection('categories');
 
-    // ===== USERS =====
+    // USERS
     app.post('/users', async (req, res) => {
       const user = req.body;
       if (!user?.email) return res.status(400).send({ error: "Email is required" });
@@ -69,7 +69,7 @@ async function run() {
       res.send({ isAdmin: user?.role === 'admin' });
     });
 
-    // ===== MEDICINES =====
+    // MEDICINES
     app.post('/medicines', async (req, res) => {
       const medicine = req.body;
       medicine.createdAt = new Date(); // ensure createdAt is saved
@@ -110,7 +110,7 @@ async function run() {
     });
 
 
-    // ===== FEEDBACK =====
+    // FEEDBACK
     app.post('/feedback', async (req, res) => {
       const result = await feedbackCollection.insertOne(req.body);
       res.send(result);
@@ -121,7 +121,7 @@ async function run() {
       res.send(feedbacks);
     });
 
-    // ===== PAYMENTS =====
+    // PAYMENTS 
     app.post('/create-payment-intent', async (req, res) => {
       try {
         const { amount } = req.body;
@@ -192,7 +192,7 @@ async function run() {
       res.send({ paidTotal, pendingTotal });
     });
 
-    // ===== ADVERTISEMENTS =====
+    // ADVERTISEMENTS
     app.get('/advertisements', async (req, res) => {
       const matchStage = req.query.sellerEmail ? { sellerEmail: req.query.sellerEmail } : {};
       const ads = await advertisementsCollection.find(matchStage).toArray();
@@ -227,7 +227,7 @@ async function run() {
       res.send(ads);
     });
 
-    // ===== CATEGORIES =====
+    // CATEGORIES
     app.get('/categories', async (req, res) => {
       const result = await categoryCollection.find().toArray();
       res.send(result);
